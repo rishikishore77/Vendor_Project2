@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+
+{% block title %}Employee Dashboard - Timesheet System{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1><i class="fas fa-tachometer-alt me-2"></i>Employee Dashboard</h1>
+            <div class="text-muted">
+                <i class="fas fa-calendar me-1"></i>{{ today.strftime('%B %d, %Y') }}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Status Update -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-plus me-2"></i>Quick Status Update</h5>
+            </div>
+            <div class="card-body">
+                {% if today_status %}
+                    <div class="alert alert-info">
+                        <i class="fas fa-check-circle me-2"></i>
+                        <strong>Status for today already submitted:</strong> 
+                        {{ today_status.work_status.title().replace('_', ' ') }} ({{ today_status.duration.title() }})
+                        {% if today_status.manager_approval == 'pending' %}
+                            <span class="badge bg-warning ms-2">Pending Approval</span>
+                        {% elif today_status.manager_approval == 'approved' %}
+                            <span class="badge bg-success ms-2">Approved</span>
+                        {% elif today_status.manager_approval == 'rejected' %}
+                            <span class="badge bg-danger ms-2">Rejected</span>
+                        {% endif %}
+                    </div>
+                    <p class="mb-2"><strong>Update Status:</strong> You can modify your status until it's approved.</p>
+                {% endif %}
+
+                <form method="POST" action="{{ url_for('update_status') }}">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <label for="date" class="form-label">Date</label>
+                            <input type="date" class="form-control" id="date" name="date" 
+                                   value="{{ today }}" max="{{ today }}" required>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label for="work_status" class="form-label">Work Status</label>
+                            <select class="form-select" id="work_status" name="work_status" required>
+                                <option value="">Select Status</option>
+                                <option value="in_office" {% if today_status and today_status.work_status == 'in_office' %}selected{% endif %}>
+                                    In Office
+                                </option>
+                                <option value="wfh" {% if today_status and today_status.work_status == 'wfh' %}selected{% endif %}>
+                                    Work from Home
+                                </option>
+                                <option value="on_leave" {% if today_status and today_status.work_status == 'on_leave' %}selected{% endif %}>
+                                    On Leave
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-2">
+                            <label for="duration" class="form-label">Duration</label>
+                            <select class="form-select" id="duration" name="duration" required>
+                                <option value="">Select</option>
+                                <option value="full" {% if today_status and today_status.duration == 'full' %}selected{% endif %}>
+                                    Full Day
+                                </option>
+                                <option value="half" {% if today_status and today_status.duration == 'half' %}selected{% endif %}>
+                                    Half Day
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-2">
+                            <label for="location" class="form-label">Location</label>
+                            <select class="form-select" id="location" name="location">
+                                <option value="">N/A</option>
+                                <option value="office" {% if today_status and today_status.location == 'office' %}selected{% endif %}>
+                                    Office
+                                </option>
+                                <option value="home" {% if today_status and today_status.location == 'home' %}selected{% endif %}>
+                                    Home
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-2 d-flex align-items-end">
+                            <button type="submit" class="btn btn-success w-100">
+                                <i class="fas fa-save me-1"></i>Update
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-primary text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="mb-0">{{ monthly_statuses|length }}</h4>
+                        <p class="mb-0">This Month</p>
+                    </div>
+                    <i class="fas fa-calendar fa-2x opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card bg-success text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="mb-0">{{ monthly_statuses|selectattr('manager_approval', 'equalto', 'approved')|list|length }}</h4>
+                        <p class="mb-0">Approved</p>
+                    </div>
+                    <i class="fas fa-check-circle fa-2x opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card bg-warning text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="mb-0">{{ monthly_statuses|selectattr('manager_approval', 'equalto', 'pending')|list|length }}</h4>
+                        <p class="mb-0">Pending</p>
+                    </div>
+                    <i class="fas fa-clock fa-2x opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card bg-danger text-white">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4 class="mb-0">{{ pending_mismatches|length }}</h4>
+                        <p class="mb-0">Mismatches</p>
+                    </div>
+                    <i class="fas fa-exclamation-triangle fa-2x opacity-75"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Status Entries -->
+<div class="row">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-history me-2"></i>Recent Status Entries</h5>
+            </div>
+            <div class="card-body">
+                {% if monthly_statuses %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Status</th>
+                                    <th>Duration</th>
+                                    <th>Approval</th>
+                                    <th>Submitted</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for status in monthly_statuses[:10] %}
+                                <tr>
+                                    <td>{{ status.status_date.strftime('%Y-%m-%d') }}</td>
+                                    <td>
+                                        <span class="badge bg-secondary">
+                                            {{ status.work_status.title().replace('_', ' ') }}
+                                        </span>
+                                    </td>
+                                    <td>{{ status.duration.title() }}</td>
+                                    <td>
+                                        {% if status.manager_approval == 'approved' %}
+                                            <span class="badge bg-success">Approved</span>
+                                        {% elif status.manager_approval == 'rejected' %}
+                                            <span class="badge bg-danger">Rejected</span>
+                                        {% else %}
+                                            <span class="badge bg-warning">Pending</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-muted">{{ status.submitted_at.strftime('%m-%d %H:%M') }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-calendar-times fa-3x text-muted mb-3"></i>
+                        <p class="text-muted">No status entries found for this month.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Pending Mismatches -->
+    <div class="col-md-4">
+        <div class="card shadow-sm">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-exclamation-triangle me-2"></i>Pending Mismatches</h5>
+            </div>
+            <div class="card-body">
+                {% if pending_mismatches %}
+                    {% for mismatch in pending_mismatches %}
+                        <div class="card border-warning mb-3">
+                            <div class="card-body">
+                                <h6 class="card-title">{{ mismatch.attendance_date.strftime('%Y-%m-%d') }}</h6>
+                                <p class="small mb-2">
+                                    <strong>Your Status:</strong> {{ mismatch.daily_status }}<br>
+                                    <strong>Swipe Status:</strong> {{ mismatch.swipe_status }}
+                                </p>
+
+                                {% if not mismatch.employee_reason %}
+                                    <form method="POST" action="{{ url_for('explain_mismatch', mismatch_id=mismatch.id) }}">
+                                        <div class="mb-2">
+                                            <textarea class="form-control form-control-sm" 
+                                                      name="reason" rows="2" 
+                                                      placeholder="Please explain the mismatch..." required></textarea>
+                                        </div>
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">
+                                            Submit Explanation
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <p class="small text-muted">
+                                        <strong>Your Explanation:</strong><br>
+                                        {{ mismatch.employee_reason }}
+                                    </p>
+                                    <span class="badge bg-info">Awaiting Manager Review</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center py-3">
+                        <i class="fas fa-check-circle fa-2x text-success mb-2"></i>
+                        <p class="small text-muted">No pending mismatches.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

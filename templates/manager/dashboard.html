@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+
+{% block title %}Manager Dashboard - Timesheet System{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1><i class="fas fa-users me-2"></i>Manager Dashboard</h1>
+            <div class="d-flex gap-2 align-items-center">
+                <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#exportModal">
+                    <i class="fas fa-download me-1"></i>Export Team Data
+                </button>
+                <div class="text-muted">
+                    <i class="fas fa-calendar me-1"></i>{{ today.strftime('%B %d, %Y') }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Team Status Overview -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-chart-pie me-2"></i>Team Status Overview - Today</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-8">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="card bg-info text-white">
+                                    <div class="card-body text-center">
+                                        <h4 class="mb-0">{{ team_members|length }}</h4>
+                                        <p class="mb-0">Total Team</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="card bg-success text-white">
+                                    <div class="card-body text-center">
+                                        <h4 class="mb-0" id="filled-count">
+                                            {{ team_status_today.values()|selectattr('', 'ne', None)|list|length }}
+                                        </h4>
+                                        <p class="mb-0">Filled</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="card bg-warning text-white">
+                                    <div class="card-body text-center">
+                                        <h4 class="mb-0" id="pending-count">
+                                            {{ team_members|length - team_status_today.values()|selectattr('', 'ne', None)|list|length }}
+                                        </h4>
+                                        <p class="mb-0">Pending</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="card bg-secondary text-white">
+                                    <div class="card-body text-center">
+                                        <h4 class="mb-0" id="completion-percentage">
+                                            {% set filled = team_status_today.values()|selectattr('', 'ne', None)|list|length %}
+                                            {% set total = team_members|length %}
+                                            {{ "%.0f"|format((filled / total * 100) if total > 0 else 0) }}%
+                                        </h4>
+                                        <p class="mb-0">Complete</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="d-flex align-items-center h-100">
+                            <button class="btn btn-outline-primary me-2" onclick="refreshTeamStatus()">
+                                <i class="fas fa-sync-alt"></i> Refresh
+                            </button>
+                            <div id="last-updated" class="text-muted small">
+                                Last updated: now
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Team Members Status -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-list me-2"></i>Team Members - Today's Status</h5>
+            </div>
+            <div class="card-body">
+                {% if team_members %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Employee</th>
+                                    <th>Department</th>
+                                    <th>Status</th>
+                                    <th>Duration</th>
+                                    <th>Location</th>
+                                    <th>Submitted</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="team-status-table">
+                                {% for member in team_members %}
+                                    {% set status = team_status_today.get(member.id) %}
+                                    <tr>
+                                        <td>
+                                            <div>
+                                                <strong>{{ member.name }}</strong>
+                                                <br><small class="text-muted">{{ member.id }}</small>
+                                            </div>
+                                        </td>
+                                        <td>{{ member.department or 'N/A' }}</td>
+                                        <td>
+                                            {% if status %}
+                                                <span class="badge bg-success">
+                                                    {{ status.work_status.title().replace('_', ' ') }}
+                                                </span>
+                                            {% else %}
+                                                <span class="badge bg-danger">Not Submitted</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if status %}
+                                                {{ status.duration.title() }}
+                                            {% else %}
+                                                <span class="text-muted">N/A</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if status and status.location %}
+                                                {{ status.location.title() }}
+                                            {% else %}
+                                                <span class="text-muted">N/A</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if status %}
+                                                <small>{{ status.submitted_at.strftime('%H:%M') }}</small>
+                                            {% else %}
+                                                <span class="text-muted">Pending</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if status and status.manager_approval == 'pending' %}
+                                                <div class="btn-group">
+                                                    <button class="btn btn-sm btn-success" 
+                                                            onclick="approveStatus({{ status.id }}, 'approved')">
+                                                        <i class="fas fa-check"></i>
+                                                    </button>
+                                                    <button class="btn btn-sm btn-danger" 
+                                                            onclick="approveStatus({{ status.id }}, 'rejected')">
+                                                        <i class="fas fa-times"></i>
+                                                    </button>
+                                                </div>
+                                            {% elif status and status.manager_approval == 'approved' %}
+                                                <span class="badge bg-success">Approved</span>
+                                            {% elif status and status.manager_approval == 'rejected' %}
+                                                <span class="badge bg-danger">Rejected</span>
+                                            {% else %}
+                                                <span class="text-muted">Pending Submission</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-users-slash fa-3x text-muted mb-3"></i>
+                        <p class="text-muted">No team members assigned.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Pending Approvals and Mismatches -->
+<div class="row">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-clock me-2"></i>Pending Approvals</h5>
+            </div>
+            <div class="card-body">
+                {% if pending_approvals %}
+                    {% for status, employee in pending_approvals %}
+                        <div class="card border-warning mb-3">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <h6 class="card-title">{{ employee.name }}</h6>
+                                        <p class="small mb-2">
+                                            <strong>Date:</strong> {{ status.status_date.strftime('%Y-%m-%d') }}<br>
+                                            <strong>Status:</strong> {{ status.work_status.title().replace('_', ' ') }} ({{ status.duration.title() }})<br>
+                                            {% if status.location %}
+                                                <strong>Location:</strong> {{ status.location.title() }}
+                                            {% endif %}
+                                        </p>
+                                        <small class="text-muted">
+                                            Submitted: {{ status.submitted_at.strftime('%Y-%m-%d %H:%M') }}
+                                        </small>
+                                    </div>
+                                    <div class="btn-group-vertical">
+                                        <button class="btn btn-sm btn-success" 
+                                                onclick="approveStatus({{ status.id }}, 'approved')">
+                                            <i class="fas fa-check"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-danger" 
+                                                onclick="approveStatus({{ status.id }}, 'rejected')">
+                                            <i class="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center py-3">
+                        <i class="fas fa-check-circle fa-2x text-success mb-2"></i>
+                        <p class="small text-muted">No pending approvals.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-exclamation-triangle me-2"></i>Pending Mismatches</h5>
+            </div>
+            <div class="card-body">
+                {% if pending_mismatches %}
+                    {% for mismatch, employee in pending_mismatches %}
+                        <div class="card border-danger mb-3">
+                            <div class="card-body">
+                                <h6 class="card-title">{{ employee.name }}</h6>
+                                <p class="small mb-2">
+                                    <strong>Date:</strong> {{ mismatch.attendance_date.strftime('%Y-%m-%d') }}<br>
+                                    <strong>Daily Status:</strong> {{ mismatch.daily_status }}<br>
+                                    <strong>Swipe Status:</strong> {{ mismatch.swipe_status }}
+                                </p>
+                                {% if mismatch.employee_reason %}
+                                    <p class="small mb-2">
+                                        <strong>Employee Explanation:</strong><br>
+                                        {{ mismatch.employee_reason }}
+                                    </p>
+                                    <div class="btn-group">
+                                        <button class="btn btn-sm btn-success" 
+                                                onclick="reviewMismatch({{ mismatch.id }}, 'approved')">
+                                            Accept
+                                        </button>
+                                        <button class="btn btn-sm btn-danger" 
+                                                onclick="reviewMismatch({{ mismatch.id }}, 'rejected')">
+                                            Reject
+                                        </button>
+                                    </div>
+                                {% else %}
+                                    <small class="text-muted">Waiting for employee explanation...</small>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center py-3">
+                        <i class="fas fa-check-circle fa-2x text-success mb-2"></i>
+                        <p class="small text-muted">No pending mismatches.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Export Team Data Modal -->
+<div class="modal fade" id="exportModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Export Team Data</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="{{ url_for('export_team_data') }}" method="GET">
+                <div class="modal-body">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        Export comprehensive team attendance data including daily status, swipe records, and leave information.
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="start_date" class="form-label">Start Date</label>
+                                <input type="date" class="form-control" id="start_date" name="start_date" 
+                                       value="{{ (today - timedelta(days=30)).strftime('%Y-%m-%d') if today else '' }}" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="end_date" class="form-label">End Date</label>
+                                <input type="date" class="form-control" id="end_date" name="end_date" 
+                                       value="{{ today.strftime('%Y-%m-%d') if today else '' }}" required>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <h6>Export will include:</h6>
+                        <ul class="small">
+                            <li>Employee daily status submissions</li>
+                            <li>Attendance swipe data</li>
+                            <li>Leave records and approvals</li>
+                            <li>Manager approval status</li>
+                            <li>Timestamps and durations</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-download me-1"></i>Export CSV
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function refreshTeamStatus() {
+    fetch('/api/team-status-summary')
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                document.getElementById('filled-count').textContent = data.filled_count;
+                document.getElementById('pending-count').textContent = data.pending_count;
+                document.getElementById('completion-percentage').textContent = data.completion_percentage + '%';
+                document.getElementById('last-updated').textContent = 'Last updated: ' + new Date().toLocaleTimeString();
+            }
+        })
+        .catch(error => console.error('Error:', error));
+}
+
+function approveStatus(statusId, decision) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `/manager/approve-status/${statusId}`;
+
+    const decisionInput = document.createElement('input');
+    decisionInput.type = 'hidden';
+    decisionInput.name = 'decision';
+    decisionInput.value = decision;
+    form.appendChild(decisionInput);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function reviewMismatch(mismatchId, decision) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = `/manager/review-mismatch/${mismatchId}`;
+
+    const decisionInput = document.createElement('input');
+    decisionInput.type = 'hidden';
+    decisionInput.name = 'decision';
+    decisionInput.value = decision;
+    form.appendChild(decisionInput);
+
+    const commentsInput = document.createElement('input');
+    commentsInput.type = 'hidden';
+    commentsInput.name = 'comments';
+    commentsInput.value = decision === 'approved' ? 'Explanation accepted' : 'Explanation rejected';
+    form.appendChild(commentsInput);
+
+    document.body.appendChild(form);
+    form.submit();
+}
+
+// Auto-refresh every 5 minutes
+setInterval(refreshTeamStatus, 5 * 60 * 1000);
+</script>
+{% endblock %}
